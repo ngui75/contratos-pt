@@ -94,9 +94,25 @@ class Api:
             if proc not in ("", "concorrencial", "direto", "acordo"):
                 raise BadRequest("proc: concorrencial|direto|acordo")
             ano = self.num(one, "ano")
+            cel = self.num(one, "celebrado")
             return 200, store.contracts(db, one("q"), self.prefixes(one), proc, self.num(one, "min"),
                                         int(ano) if ano else None, self.nif(one("adj")),
-                                        self.nif(one("win")), one("sort", "recentes"), limit, offset)
+                                        self.nif(one("win")), one("sort", "recentes"), limit, offset,
+                                        int(cel) if cel else None)
+        if path == "/api/ano" or path.startswith("/api/ano/entidade/"):
+            from datetime import date
+            ano = int(self.num(one, "ano") or date.today().year)
+            if not 2000 <= ano <= 2100:
+                raise BadRequest("ano inválido")
+            proc = one("proc")
+            if proc not in ("", "concorrencial", "direto", "acordo"):
+                raise BadRequest("proc: concorrencial|direto|acordo")
+            if path == "/api/ano":
+                return 200, store.year_view(db, ano, self.prefixes(one), proc)
+            nif = self.nif(path.rsplit("/", 1)[1])
+            if not nif:
+                raise BadRequest("NIF: 9 dígitos")
+            return 200, store.entity_winners(db, nif, ano, self.prefixes(one), proc)
         m = re.fullmatch(r"/api/(entidade|empresa)/(\d{9})", path)
         if m:
             kind, nif = m.groups()

@@ -77,3 +77,38 @@ dialog .actions { margin-top: 0.8rem; text-align: right; }
   .side { text-align: left; max-width: none; }
   .filters .narrow { width: 6rem; }
 }
+
+/* --- visão do ano -------------------------------------------------------- */
+.lead { font-size: 1rem; margin: 1rem 0; max-width: 75ch; }
+.lead b { font-variant-numeric: tabular-nums; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 0.6rem; margin-bottom: 1rem; }
+.tile { border: 1px solid var(--line); border-radius: 8px; padding: 0.7rem 0.9rem; display: flex; flex-direction: column; gap: 0.15rem; }
+.tile .big { font-size: 1.45rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tile .lbl { font-size: 0.78rem; color: var(--muted); }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 1rem; }
+.block { border: 1px solid var(--line); border-radius: 8px; padding: 0.8rem 1rem; margin-bottom: 1rem; min-width: 0; }
+.block h3 { margin: 0 0 0.2rem; font-size: 1rem; }
+.block > p { margin: 0 0 0.6rem; }
+.months { display: flex; align-items: flex-end; gap: 4px; height: 190px; padding-top: 1.2rem; }
+.months .m { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; min-width: 0; }
+.months .bar { width: 100%; background: var(--accent); border-radius: 3px 3px 0 0; min-height: 1px; }
+.months .v { font-size: 0.68rem; color: var(--muted); white-space: nowrap; margin-bottom: 2px; font-variant-numeric: tabular-nums; }
+.months .k { font-size: 0.72rem; color: var(--muted); margin-top: 3px; }
+.hbars { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+.hbars li { display: grid; grid-template-columns: minmax(0, 42%) 1fr; gap: 0.5rem; align-items: center; font-size: 0.82rem; }
+.hbars .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbars .track { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
+.hbars .fill { height: 12px; border-radius: 2px; background: var(--good); min-width: 1px; }
+.hbars .val { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.tablewrap { overflow-x: auto; }
+.tbl { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.tbl th { text-align: left; color: var(--muted); font-weight: 600; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tbl td { padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl .r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tbl tr.click { cursor: pointer; }
+.tbl tr.click:hover td, .tbl tr.on td { background: var(--accent-bg); }
+.tbl tr.click:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.minibar { display: block; height: 3px; border-radius: 2px; background: var(--line); margin-top: 3px; }
+.minibar > i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+.entity { margin-top: 0.8rem; padding: 0.8rem; border-radius: 8px; background: var(--bg); border: 1px solid var(--accent); }
+.entity h3 { margin: 0; }

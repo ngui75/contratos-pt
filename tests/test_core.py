@@ -185,6 +185,68 @@ class TestQueries(Base):
         self.assertEqual(store.counts(self.db)["contratos"], 2)
 
 
+class TestYearView(Base):
+    def test_year_view_and_entity(self):
+        self.load()
+        # um contrato sem NIF de adjudicatário ("-") fica pelo nome, sem se juntar a outros
+        c = impic.contract(next(rows(self.ct)))
+        c.update(id=999, adjudicatarios=[{"nif": "-", "nome": "Fulano de Tal", "pais": "PRT", "pme": False}], preco=5000.0)
+        store.upsert_contracts(self.db, [c])
+        y = TODAY - timedelta(days=40)
+        v = store.year_view(self.db, y.year, self.cfg.prefixes)
+        self.assertEqual(v["resumo"]["contratos"], 3)
+        self.assertEqual(v["resumo"]["valor"], 80000.0 + 19000.0 + 5000.0)
+        self.assertEqual(v["resumo"]["adjudicatarios"], 3)
+        self.assertAlmostEqual(v["resumo"]["pct_direto"], round(100 * 19000 / 104000, 1))
+        self.assertEqual(v["resumo"]["mediana"], 19000.0)
+        self.assertEqual([g["nome"] for g in v["adjudicatarios"]], ["Empresa A, Lda", "Auditores & Associados", "Fulano de Tal"])
+        self.assertIsNone(v["adjudicatarios"][2]["nif"])
+        self.assertEqual(v["adjudicatarios"][0]["ambito_principal"], "Serviço 72267000")
+        e = v["entidades"][0]
+        self.assertEqual((e["nif"], e["contratos"], e["adjudicatarios"], e["principal"]), ("500000001", 3, 3, "Empresa A, Lda"))
+        self.assertEqual(e["pct_concurso"], round(100 * 85000 / 104000, 1))
+        self.assertEqual([m["mes"] for m in v["por_mes"]], [y.strftime("%Y-%m")])
+        self.assertEqual(store.year_view(self.db, y.year, self.cfg.prefixes, proc="direto")["resumo"]["contratos"], 1)
+        self.assertEqual(store.year_view(self.db, y.year - 1, self.cfg.prefixes)["resumo"]["contratos"], 0)
+        w = store.entity_winners(self.db, "500000001", y.year, self.cfg.prefixes)
+        self.assertEqual((w["contratos"], len(w["vencedores"])), (3, 3))
+        self.assertEqual(w["vencedores"][0]["n_concurso"], 1)
+        self.assertEqual(w["vencedores"][1]["n_direto"], 1)
+        self.assertEqual(sum(x["pct_valor"] for x in w["vencedores"]), 100.0)
+        self.assertEqual(store.contracts(self.db, celebrado=y.year)["total"], 3)
+        self.assertEqual(store.contracts(self.db, celebrado=y.year + 1)["total"], 0)
+
+    def test_migration_fills_first_winner(self):
+        self.load()
+        self.db.execute("DROP INDEX ix_ct_win")
+        for c in ("win_key", "win_nif", "win_nome"):              # base de dados da v1
+            self.db.execute(f"ALTER TABLE contratos DROP COLUMN {c}")
+        self.db.commit()
+        db2 = store.connect(self.cfg.db_path)
+        keys = sorted(r[0] for r in db2.execute("SELECT win_key FROM contratos"))
+        self.assertEqual(keys, ["510000001", "510000003"])
+        db2.close()
+
+    def test_api(self):
+        from app import web
+        self.load()
+        srv = web.start(self.cfg)
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        get = lambda p: json.loads(urllib.request.urlopen(base + p).read())
+        y = (TODAY - timedelta(days=40)).year
+        try:
+            self.assertEqual(get(f"/api/ano?ano={y}")["resumo"]["contratos"], 2)
+            self.assertEqual(get(f"/api/ano/entidade/500000001?ano={y}")["contratos"], 2)
+            self.assertEqual(get(f"/api/contratos?celebrado={y}")["total"], 2)
+            for bad in ("/api/ano?ano=1800", "/api/ano?proc=x", "/api/ano/entidade/123"):
+                with self.assertRaises(urllib.error.HTTPError) as cm:
+                    urllib.request.urlopen(base + bad)
+                self.assertIn(cm.exception.code, (400, 404))
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+
 class TestSync(Base):
     def fake_fetch(self, url):
         def res(kind, year, mod="2026-11-15T10:00:00"):

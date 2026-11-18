@@ -21,6 +21,7 @@
 <nav class="tabs" role="tablist" aria-label="Secções">
   <button type="button" role="tab" id="tab-abertos" aria-selected="true" aria-controls="p-abertos">Concursos abertos</button>
   <button type="button" role="tab" id="tab-contratos" aria-selected="false" aria-controls="p-contratos">Contratos adjudicados</button>
+  <button type="button" role="tab" id="tab-ano" aria-selected="false" aria-controls="p-ano">Visão do ano</button>
 </nav>
 
 <main>
@@ -57,13 +58,76 @@
       <label>Ano <select name="ano" id="sel-ano"><option value="">todos</option></select></label>
       <label>Preço mín. <input type="number" name="min" min="0" step="5000" class="narrow" placeholder="€"></label>
       <label>Ordenar <select name="sort"><option value="recentes">mais recentes</option><option value="preco">maior preço</option></select></label>
-      <input type="hidden" name="adj"><input type="hidden" name="win">
+      <input type="hidden" name="adj"><input type="hidden" name="win"><input type="hidden" name="celebrado">
     </form>
     <p class="chip-row" id="who" hidden></p>
     <p class="hint" id="n-contratos" aria-live="polite"></p>
     <div class="summary" id="sum"></div>
     <ol class="cards" id="l-contratos"></ol>
     <button type="button" class="more" id="m-contratos" hidden>Mostrar mais</button>
+  </section>
+  <section role="tabpanel" id="p-ano" aria-labelledby="tab-ano" hidden>
+    <form class="filters" id="f-ano" autocomplete="off">
+      <label>Ano civil <select name="ano" id="ano-sel"></select></label>
+      <label>Área <select name="area" class="sel-area"></select></label>
+      <label>CPV <input name="cpv" placeholder="ex. 72" inputmode="numeric" class="narrow"></label>
+      <label>Procedimento
+        <select name="proc"><option value="">todos</option><option value="concorrencial">concurso ou consulta prévia</option>
+          <option value="direto">ajuste direto</option><option value="acordo">acordo-quadro</option></select>
+      </label>
+    </form>
+    <p class="lead" id="ano-lead" aria-live="polite"></p>
+    <div class="tiles" id="ano-tiles"></div>
+
+    <div class="grid2">
+      <div class="block">
+        <h3>Valor contratado por mês</h3>
+        <p class="muted small">Pela data de celebração. Os últimos dias ainda crescem: as entidades têm prazo para comunicar ao Portal BASE.</p>
+        <div class="months" id="ano-meses"></div>
+      </div>
+      <div class="block">
+        <h3>Âmbito do serviço: onde vai o dinheiro</h3>
+        <p class="muted small">Os 12 CPV principais com mais valor.</p>
+        <ol class="hbars" id="ano-ambitos"></ol>
+      </div>
+    </div>
+
+    <div class="block">
+      <h3>Quem ganha: os 25 adjudicatários com mais valor</h3>
+      <p class="muted small">Clica numa empresa para ver os contratos dela neste ano. Âmbito principal = o CPV em que ganhou mais valor.</p>
+      <div class="tablewrap"><table class="tbl">
+        <thead><tr><th>Adjudicatário</th><th class="r">Contratos</th><th class="r">Valor</th><th class="r">Entidades</th><th>Âmbito principal</th></tr></thead>
+        <tbody id="ano-ganha"></tbody>
+      </table></div>
+    </div>
+
+    <div class="block">
+      <h3>Quem ganha em cada entidade adjudicante</h3>
+      <p class="muted small">As 30 entidades que mais contrataram. Clica numa para ver todos os vencedores dela; "% por concurso" é a parte do valor adjudicada por concurso público ou limitado.</p>
+      <div class="tablewrap"><table class="tbl">
+        <thead><tr><th>Entidade adjudicante</th><th class="r">Contratos</th><th class="r">Valor</th><th class="r">Adjudicatários</th><th>Principal vencedor</th><th class="r">% do valor</th><th class="r">% por concurso</th></tr></thead>
+        <tbody id="ano-compra"></tbody>
+      </table></div>
+      <div class="entity" id="ano-entidade" hidden>
+        <h3 id="ent-nome"></h3>
+        <p class="small" id="ent-resumo"></p>
+        <div class="tablewrap"><table class="tbl">
+          <thead><tr><th>Adjudicatário</th><th class="r">Contratos</th><th class="r">Valor</th><th class="r">% da entidade</th><th>Procedimentos</th><th>Âmbito principal</th></tr></thead>
+          <tbody id="ent-vencedores"></tbody>
+        </table></div>
+        <p class="links"><button type="button" class="btn" id="ent-contratos">Ver os contratos desta entidade →</button>
+          <button type="button" class="btn ghost" id="ent-fechar">Fechar</button></p>
+      </div>
+    </div>
+
+    <div class="block">
+      <h3>Como foram adjudicados</h3>
+      <div class="tablewrap"><table class="tbl">
+        <thead><tr><th>Procedimento</th><th class="r">Contratos</th><th class="r">Valor</th><th class="r">% do valor</th></tr></thead>
+        <tbody id="ano-procs"></tbody>
+      </table></div>
+    </div>
+    <p class="muted small">Só entram os contratos com um CPV das áreas configuradas, porque só esses são importados. Valores sem IVA. Um contrato com vários adjudicatários conta para o primeiro. Os adjudicatários sem NIF no Portal BASE (pessoas singulares, empresas estrangeiras) agrupam-se pelo nome.</p>
   </section>
 </main>
 

@@ -43,14 +43,37 @@ CONCORRENCIAIS = ("Concurso público", "Concurso limitado por prévia qualifica�
                   "Procedimento de negociação", "Diálogo concorrencial", "Parceria para a inovação")
 
 
+# adjudicatário: o NIF quando o há; o IMPIC põe "-" para pessoas singulares e empresas
+# estrangeiras, e esses agrupam-se pelo nome (senão milhares de contratos parecem de um só)
+WIN_KEY = "CASE WHEN w.nif GLOB '[0-9]*' THEN w.nif ELSE 'nome:' || w.nome END"
+WIN_NIF = "CASE WHEN w.nif GLOB '[0-9]*' THEN w.nif END"
+
+
 def connect(path: str, readonly: bool = False) -> sqlite3.Connection:
     if readonly:
         db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, check_same_thread=False, timeout=30)
     else:
         db = sqlite3.connect(path, check_same_thread=False, timeout=30)
         db.executescript(SCHEMA)
+        _migrate(db)
     db.row_factory = sqlite3.Row
     return db
+
+
+def _migrate(db) -> None:
+    """v2: o primeiro adjudicatário de cada contrato fica no próprio contrato (win_key, win_nif,
+    win_nome), para as contas por adjudicatário não precisarem de juntar tabelas."""
+    cols = {r[1] for r in db.execute("PRAGMA table_info(contratos)")}
+    missing = [c for c in ("win_key", "win_nif", "win_nome") if c not in cols]
+    if missing:
+        for c in missing:
+            db.execute(f"ALTER TABLE contratos ADD COLUMN {c} TEXT")
+        db.execute(f"""UPDATE contratos SET (win_key, win_nif, win_nome) = (
+            SELECT {WIN_KEY}, {WIN_NIF}, w.nome FROM contrato_win w
+            WHERE w.contrato_id = contratos.id ORDER BY w.rowid LIMIT 1)""")
+        db.commit()
+    db.execute("CREATE INDEX IF NOT EXISTS ix_ct_win ON contratos(win_key)")
+    db.commit()
 
 
 def meta_get(db, k: str, default=None):
@@ -71,7 +94,9 @@ def upsert_notices(db, items, commit: bool = True) -> int:
     n = 0
     for a in items:
         db.execute("DELETE FROM anuncios_fts WHERE rowid=?", (a["id"],))
-        db.execute("INSERT OR REPLACE INTO anuncios VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+        db.execute("INSERT OR REPLACE INTO anuncios (id, n_anuncio, data_pub, nif, entidade, descricao, url_dr,"
+                   " tipo_acto, tipo_contrato, preco_base, cpvs, cpv, cpv_all, modelo, prazo_dias, data_limite,"
+                   " pecas_url, lotes, acordo_quadro, anterior, ano) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
             a["id"], a["n_anuncio"], a["data_pub"], a["nif"], a["entidade"], a["descricao"], a["url_dr"],
             a["tipo_acto"], a["tipo_contrato"], a["preco_base"], json.dumps(a["cpvs"], ensure_ascii=False),
             a["cpv"], _cpv_all(a["cpvs"]), a["modelo"], a["prazo_dias"], a["data_limite"], a["pecas_url"],
@@ -91,7 +116,10 @@ def upsert_contracts(db, items, commit: bool = True) -> int:
     for c in items:
         db.execute("DELETE FROM contratos_fts WHERE rowid=?", (c["id"],))
         db.execute("DELETE FROM contrato_win WHERE contrato_id=?", (c["id"],))
-        db.execute("INSERT OR REPLACE INTO contratos VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+        db.execute("INSERT OR REPLACE INTO contratos (id, n_anuncio, tipo_contrato, tipo_proc, objeto, descricao,"
+                   " adj_nif, adjudicante, adjudicatarios, data_pub, data_celebracao, preco, preco_base, cpvs, cpv,"
+                   " cpv_all, prazo_dias, local, nuts, concorrentes, n_concorrentes, pecas_url, anuncio_id, ano)"
+                   " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
             c["id"], c["n_anuncio"], c["tipo_contrato"], c["tipo_proc"], c["objeto"], c["descricao"],
             c["adj_nif"], c["adjudicante"], json.dumps(c["adjudicatarios"], ensure_ascii=False),
             c["data_pub"], c["data_celebracao"], c["preco"], c["preco_base"],
@@ -100,6 +128,11 @@ def upsert_contracts(db, items, commit: bool = True) -> int:
             c["pecas_url"], c["anuncio_id"], c["ano"]))
         for w in c["adjudicatarios"]:
             db.execute("INSERT INTO contrato_win VALUES (?,?,?)", (c["id"], w["nif"], w["nome"]))
+        if c["adjudicatarios"]:
+            w0 = c["adjudicatarios"][0]
+            nif = w0["nif"] if (w0["nif"] or "").isdigit() else None
+            db.execute("UPDATE contratos SET win_key=?, win_nif=?, win_nome=? WHERE id=?",
+                       (nif or f'nome:{w0["nome"]}', nif, w0["nome"], c["id"]))
         texto = c["objeto"] if c["descricao"] in ("", c["objeto"]) else f'{c["objeto"]} {c["descricao"]}'
         db.execute("INSERT INTO contratos_fts (rowid, texto, entidade, empresas) VALUES (?,?,?,?)",
                    (c["id"], texto + " " + " ".join(x["desc"] for x in c["cpvs"]), c["adjudicante"],
@@ -204,7 +237,8 @@ def _contract_out(r) -> dict:
 
 def contracts(db, q: str = "", prefixes: list[str] | None = None, proc: str = "",
               min_price: float | None = None, year: int | None = None, adj_nif: str = "",
-              win_nif: str = "", sort: str = "recentes", limit: int = 200, offset: int = 0) -> dict:
+              win_nif: str = "", sort: str = "recentes", limit: int = 200, offset: int = 0,
+              celebrado: int | None = None) -> dict:
     where, args = ["1=1"], []
     fq = fts_query(q)
     if fq:
@@ -227,6 +261,9 @@ def contracts(db, q: str = "", prefixes: list[str] | None = None, proc: str = ""
     if year:
         where.append("c.ano = ?")
         args.append(year)
+    if celebrado:
+        where.append("c.data_celebracao >= ? AND c.data_celebracao < ?")
+        args += [f"{celebrado}-01-01", f"{celebrado + 1}-01-01"]
     if adj_nif:
         where.append("c.adj_nif = ?")
         args.append(adj_nif)
@@ -239,8 +276,10 @@ def contracts(db, q: str = "", prefixes: list[str] | None = None, proc: str = ""
     items = [_contract_out(r) for r in db.execute(
         f"SELECT c.* FROM contratos c WHERE {w} ORDER BY {order} LIMIT ? OFFSET ?", args + [limit, offset])]
     winners = [dict(r) for r in db.execute(
-        f"SELECT w.nif, MAX(w.nome) AS nome, COUNT(*) AS n, SUM(c.preco) AS valor FROM contratos c"
-        f" JOIN contrato_win w ON w.contrato_id = c.id WHERE {w} GROUP BY w.nif ORDER BY valor DESC LIMIT 15", args)]
+        f"SELECT c.win_key AS chave, MAX(c.win_nif) AS nif, COUNT(*) AS n, SUM(c.preco) AS valor FROM contratos c"
+        f" WHERE {w} AND c.win_key IS NOT NULL GROUP BY c.win_key ORDER BY valor DESC LIMIT 15", args)]
+    for x in winners:
+        x["nome"] = _top_name(db, w, args, x.pop("chave"))
     buyers = [dict(r) for r in db.execute(
         f"SELECT c.adj_nif AS nif, MAX(c.adjudicante) AS nome, COUNT(*) AS n, SUM(c.preco) AS valor"
         f" FROM contratos c WHERE {w} GROUP BY c.adj_nif ORDER BY valor DESC LIMIT 15", args)]
@@ -249,6 +288,109 @@ def contracts(db, q: str = "", prefixes: list[str] | None = None, proc: str = ""
         f" GROUP BY c.tipo_proc ORDER BY valor DESC LIMIT 8", args)]
     return {"total": tot[0], "valor": tot[1] or 0, "items": items,
             "top_adjudicatarios": winners, "top_adjudicantes": buyers, "procedimentos": procs}
+
+
+def _top_name(db, w: str, args: list, key: str, extra: str = "", extra_args=()) -> str:
+    """A grafia mais frequente de um adjudicatário (o mesmo NIF aparece escrito de várias maneiras)."""
+    r = db.execute(f"SELECT c.win_nome, COUNT(*) AS n FROM contratos c WHERE {w} AND c.win_key = ? {extra}"
+                   f" GROUP BY c.win_nome ORDER BY n DESC, c.win_nome LIMIT 1", args + [key] + list(extra_args)).fetchone()
+    return r[0] if r else ""
+
+
+_CPV: dict[str, str] = {}
+
+
+def _cpv_desc(db, code: str) -> str:
+    if code in _CPV:
+        return _CPV[code]
+    r = db.execute("SELECT json_extract(j.value, '$.desc') FROM contratos c, json_each(c.cpvs) j"
+                   " WHERE c.cpv = ? AND json_extract(j.value, '$.code') = ? LIMIT 1", (code, code)).fetchone()
+    _CPV[code] = (r[0] if r else "") or code
+    return _CPV[code]
+
+
+def _year_where(year: int, prefixes: list[str] | None, proc: str) -> tuple[str, list]:
+    where = ["c.data_celebracao >= ?", "c.data_celebracao < ?"]
+    args: list = [f"{year}-01-01", f"{year + 1}-01-01"]
+    cl, ca = _cpv_clause(prefixes or [], "c.cpv_all")
+    if cl:
+        where.append(cl)
+        args += ca
+    if proc == "concorrencial":
+        where.append(f"c.tipo_proc IN ({','.join('?' * len(CONCORRENCIAIS))})")
+        args += list(CONCORRENCIAIS)
+    elif proc == "direto":
+        where.append("c.tipo_proc LIKE 'Ajuste%'")
+    elif proc == "acordo":
+        where.append("c.tipo_proc LIKE '%acordo-quadro%'")
+    return " AND ".join(where), args
+
+
+def year_view(db, year: int, prefixes: list[str] | None = None, proc: str = "", top: int = 25) -> dict:
+    """Contratos celebrados no ano civil `year` (pela data de celebração): totais, por mês, por
+    âmbito (CPV principal), quem ganha (1.º adjudicatário de cada contrato), quem compra e por
+    procedimento."""
+    w, args = _year_where(year, prefixes, proc)
+    q = lambda sql, extra=(): [dict(r) for r in db.execute(sql, args + list(extra))]
+    tot = q(f"SELECT COUNT(*) AS contratos, COALESCE(SUM(c.preco), 0) AS valor, MAX(c.data_celebracao) AS ultimo_dia,"
+            f" COALESCE(SUM(CASE WHEN c.tipo_proc LIKE 'Ajuste%' THEN c.preco END), 0) AS valor_direto,"
+            f" COUNT(DISTINCT c.win_key) AS adjudicatarios, COUNT(DISTINCT c.adj_nif) AS entidades"
+            f" FROM contratos c WHERE {w}")[0]
+    n = tot["contratos"]
+    tot["mediana"] = db.execute(f"SELECT c.preco FROM contratos c WHERE {w} ORDER BY c.preco LIMIT 1 OFFSET ?",
+                                args + [(n - 1) // 2]).fetchone()[0] if n else None
+    tot["pct_direto"] = round(100 * tot["valor_direto"] / tot["valor"], 1) if tot["valor"] else 0
+    por_mes = q(f"SELECT substr(c.data_celebracao, 1, 7) AS mes, COUNT(*) AS contratos, SUM(c.preco) AS valor"
+                f" FROM contratos c WHERE {w} GROUP BY mes ORDER BY mes")
+    ambitos = q(f"SELECT c.cpv, COUNT(*) AS contratos, SUM(c.preco) AS valor FROM contratos c WHERE {w}"
+                f" GROUP BY c.cpv ORDER BY valor DESC LIMIT 12")
+    for a in ambitos:
+        a["ambito"] = _cpv_desc(db, a["cpv"])
+    ganha = q(f"SELECT c.win_key AS chave, MAX(c.win_nif) AS nif, COUNT(*) AS contratos, SUM(c.preco) AS valor,"
+              f" COUNT(DISTINCT c.adj_nif) AS entidades FROM contratos c WHERE {w} AND c.win_key IS NOT NULL"
+              f" GROUP BY c.win_key ORDER BY valor DESC LIMIT ?", [top])
+    for g in ganha:
+        g["nome"] = _top_name(db, w, args, g["chave"])
+        r = db.execute(f"SELECT c.cpv FROM contratos c WHERE {w} AND c.win_key = ? GROUP BY c.cpv"
+                       f" ORDER BY SUM(c.preco) DESC LIMIT 1", args + [g["chave"]]).fetchone()
+        g["ambito_principal"] = _cpv_desc(db, r[0]) if r else ""
+    compra = q(f"SELECT c.adj_nif AS nif, MAX(c.adjudicante) AS nome, COUNT(*) AS contratos, SUM(c.preco) AS valor,"
+               f" COUNT(DISTINCT c.win_key) AS adjudicatarios,"
+               f" COALESCE(SUM(CASE WHEN c.tipo_proc LIKE 'Concurso público%' OR c.tipo_proc LIKE 'Concurso limitado%'"
+               f"   THEN c.preco END), 0) AS valor_concurso"
+               f" FROM contratos c WHERE {w} GROUP BY c.adj_nif ORDER BY valor DESC LIMIT 30")
+    for e in compra:
+        r = db.execute(f"SELECT c.win_key, SUM(c.preco) AS v FROM contratos c WHERE {w} AND c.adj_nif = ?"
+                       f" AND c.win_key IS NOT NULL GROUP BY c.win_key ORDER BY v DESC LIMIT 1", args + [e["nif"]]).fetchone()
+        e["principal"] = _top_name(db, w, args, r[0], "AND c.adj_nif = ?", [e["nif"]]) if r else ""
+        e["pct_principal"] = round(100 * r[1] / e["valor"], 1) if r and e["valor"] else 0
+        e["pct_concurso"] = round(100 * e["valor_concurso"] / e["valor"], 1) if e["valor"] else 0
+    procs = q(f"SELECT c.tipo_proc AS procedimento, COUNT(*) AS contratos, SUM(c.preco) AS valor"
+              f" FROM contratos c WHERE {w} GROUP BY c.tipo_proc ORDER BY valor DESC")
+    for p in procs:
+        p["pct_valor"] = round(100 * (p["valor"] or 0) / tot["valor"], 1) if tot["valor"] else 0
+    return {"ano": year, "resumo": tot, "por_mes": por_mes, "ambitos": ambitos, "adjudicatarios": ganha,
+            "entidades": compra, "procedimentos": procs}
+
+
+def entity_winners(db, nif: str, year: int, prefixes: list[str] | None = None, proc: str = "") -> dict:
+    """Todos os vencedores de uma entidade adjudicante no ano, com o mesmo filtro da visão do ano."""
+    w, args = _year_where(year, prefixes, proc)
+    rows = [dict(r) for r in db.execute(
+        f"SELECT c.win_key AS chave, MAX(c.win_nif) AS nif, COUNT(*) AS contratos, SUM(c.preco) AS valor,"
+        f" SUM(c.tipo_proc LIKE 'Concurso%') AS n_concurso, SUM(c.tipo_proc LIKE 'Consulta%') AS n_consulta,"
+        f" SUM(c.tipo_proc LIKE 'Ajuste%') AS n_direto, SUM(c.tipo_proc LIKE '%acordo-quadro%') AS n_acordo"
+        f" FROM contratos c WHERE {w} AND c.adj_nif = ? AND c.win_key IS NOT NULL"
+        f" GROUP BY c.win_key ORDER BY valor DESC", args + [nif])]
+    total = sum(r["valor"] or 0 for r in rows)
+    for r in rows:
+        r["pct_valor"] = round(100 * (r["valor"] or 0) / total, 1) if total else 0
+        r["nome"] = _top_name(db, w, args, r["chave"], "AND c.adj_nif = ?", [nif])
+        top = db.execute(f"SELECT c.cpv FROM contratos c WHERE {w} AND c.adj_nif = ? AND c.win_key = ?"
+                         f" GROUP BY c.cpv ORDER BY SUM(c.preco) DESC LIMIT 1", args + [nif, r["chave"]]).fetchone()
+        r["ambito_principal"] = _cpv_desc(db, top[0]) if top else ""
+    return {"nif": nif, "nome": entity_name(db, nif), "ano": year, "valor": total,
+            "contratos": sum(r["contratos"] for r in rows), "vencedores": rows}
 
 
 def entity_name(db, nif: str) -> str | None:
