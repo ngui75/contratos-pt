@@ -32,6 +32,7 @@ class Api:
         self.cfg = cfg
         self.local = threading.local()
         self.year_cache: dict = {}
+        self.counts_cache: tuple = (None, None)
 
     def db(self):
         if getattr(self.local, "db", None) is None:
@@ -79,7 +80,10 @@ class Api:
         limit = max(1, min(int(self.num(one, "limit") or 100), 500))
         offset = max(0, int(self.num(one, "offset") or 0))
         if path == "/api/config":
-            return 200, {"areas": self.cfg.areas, "divisoes": DIVISIONS, "counts": store.counts(db),
+            stamp = store.meta_get(db, "last_import")
+            if self.counts_cache[0] != stamp or self.counts_cache[1] is None:
+                self.counts_cache = (stamp, store.counts(db))
+            return 200, {"areas": self.cfg.areas, "divisoes": DIVISIONS, "counts": self.counts_cache[1],
                          "last_check": store.meta_get(db, "last_check"),
                          "last_import": store.meta_get(db, "last_import"),
                          "last_error": store.meta_get(db, "last_error"),

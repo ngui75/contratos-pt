@@ -219,6 +219,7 @@ class TestYearView(Base):
     def test_migration_fills_first_winner(self):
         self.load()
         self.db.execute("DROP INDEX ix_ct_win")
+        self.db.execute("DROP INDEX ix_ct_view")
         for c in ("win_key", "win_nif", "win_nome"):              # base de dados da v1
             self.db.execute(f"ALTER TABLE contratos DROP COLUMN {c}")
         self.db.commit()

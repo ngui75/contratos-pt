@@ -73,6 +73,11 @@ def _migrate(db) -> None:
             WHERE w.contrato_id = contratos.id ORDER BY w.rowid LIMIT 1)""")
         db.commit()
     db.execute("CREATE INDEX IF NOT EXISTS ix_ct_win ON contratos(win_key)")
+    db.execute("CREATE INDEX IF NOT EXISTS ix_ct_cpv ON contratos(cpv)")
+    # índice "de cobertura" da visão do ano: as contas por ano leem só o índice, não as linhas
+    # inteiras (que têm o JSON dos adjudicatários, concorrentes e CPV)
+    db.execute("CREATE INDEX IF NOT EXISTS ix_ct_view ON contratos(data_celebracao, preco, tipo_proc,"
+               " win_key, adj_nif, cpv, cpv_all)")
     db.commit()
 
 
@@ -346,7 +351,8 @@ def year_view(db, year: int, prefixes: list[str] | None = None, proc: str = "", 
                 f" GROUP BY c.cpv ORDER BY valor DESC LIMIT 12")
     for a in ambitos:
         a["ambito"] = _cpv_desc(db, a["cpv"])
-    ganha = q(f"SELECT c.win_key AS chave, MAX(c.win_nif) AS nif, COUNT(*) AS contratos, SUM(c.preco) AS valor,"
+    ganha = q(f"SELECT c.win_key AS chave, CASE WHEN c.win_key GLOB '[0-9]*' THEN c.win_key END AS nif,"
+              f" COUNT(*) AS contratos, SUM(c.preco) AS valor,"
               f" COUNT(DISTINCT c.adj_nif) AS entidades FROM contratos c WHERE {w} AND c.win_key IS NOT NULL"
               f" GROUP BY c.win_key ORDER BY valor DESC LIMIT ?", [top])
     for g in ganha:
@@ -354,12 +360,13 @@ def year_view(db, year: int, prefixes: list[str] | None = None, proc: str = "", 
         r = db.execute(f"SELECT c.cpv FROM contratos c WHERE {w} AND c.win_key = ? GROUP BY c.cpv"
                        f" ORDER BY SUM(c.preco) DESC LIMIT 1", args + [g["chave"]]).fetchone()
         g["ambito_principal"] = _cpv_desc(db, r[0]) if r else ""
-    compra = q(f"SELECT c.adj_nif AS nif, MAX(c.adjudicante) AS nome, COUNT(*) AS contratos, SUM(c.preco) AS valor,"
+    compra = q(f"SELECT c.adj_nif AS nif, COUNT(*) AS contratos, SUM(c.preco) AS valor,"
                f" COUNT(DISTINCT c.win_key) AS adjudicatarios,"
                f" COALESCE(SUM(CASE WHEN c.tipo_proc LIKE 'Concurso público%' OR c.tipo_proc LIKE 'Concurso limitado%'"
                f"   THEN c.preco END), 0) AS valor_concurso"
                f" FROM contratos c WHERE {w} GROUP BY c.adj_nif ORDER BY valor DESC LIMIT 30")
     for e in compra:
+        e["nome"] = entity_name(db, e["nif"]) or e["nif"]
         r = db.execute(f"SELECT c.win_key, SUM(c.preco) AS v FROM contratos c WHERE {w} AND c.adj_nif = ?"
                        f" AND c.win_key IS NOT NULL GROUP BY c.win_key ORDER BY v DESC LIMIT 1", args + [e["nif"]]).fetchone()
         e["principal"] = _top_name(db, w, args, r[0], "AND c.adj_nif = ?", [e["nif"]]) if r else ""
@@ -377,7 +384,8 @@ def entity_winners(db, nif: str, year: int, prefixes: list[str] | None = None, p
     """Todos os vencedores de uma entidade adjudicante no ano, com o mesmo filtro da visão do ano."""
     w, args = _year_where(year, prefixes, proc)
     rows = [dict(r) for r in db.execute(
-        f"SELECT c.win_key AS chave, MAX(c.win_nif) AS nif, COUNT(*) AS contratos, SUM(c.preco) AS valor,"
+        f"SELECT c.win_key AS chave, CASE WHEN c.win_key GLOB '[0-9]*' THEN c.win_key END AS nif,"
+        f" COUNT(*) AS contratos, SUM(c.preco) AS valor,"
         f" SUM(c.tipo_proc LIKE 'Concurso%') AS n_concurso, SUM(c.tipo_proc LIKE 'Consulta%') AS n_consulta,"
         f" SUM(c.tipo_proc LIKE 'Ajuste%') AS n_direto, SUM(c.tipo_proc LIKE '%acordo-quadro%') AS n_acordo"
         f" FROM contratos c WHERE {w} AND c.adj_nif = ? AND c.win_key IS NOT NULL"

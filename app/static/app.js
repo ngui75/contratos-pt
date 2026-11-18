@@ -30,7 +30,10 @@ async function api(path, params = {}) {
   try { tok = localStorage.getItem("ct_token") || ""; } catch { /* sem armazenamento */ }
   const r = await fetch(u, { headers: tok ? { "X-Token": tok } : {} });
   if (r.status === 401) { await askToken(); return api(path, params); }
-  const data = await r.json();
+  let data;
+  try { data = await r.json(); } catch {
+    throw new Error(`o servidor respondeu ${r.status} sem dados — pode estar a importar ou a reiniciar; tenta daqui a um minuto`);
+  }
   if (!r.ok) throw new Error(data.error || r.statusText);
   return data;
 }
