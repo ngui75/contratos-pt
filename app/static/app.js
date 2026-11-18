@@ -14,6 +14,7 @@ function el(tag, attrs = {}, ...kids) {
     if (v == null || v === false) continue;
     if (k === "class") e.className = v;
     else if (k === "dataset") Object.assign(e.dataset, v);
+    else if (k === "style") e.style.cssText = v;          // o CSP bloqueia o atributo style, não o CSSOM
     else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
     else e.setAttribute(k, v === true ? "" : v);
   }
@@ -314,27 +315,35 @@ function debounce(fn, ms = 300) {
   return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
 }
 
+const LOADERS = { abertos: () => loadAbertos(), contratos: () => loadContratos(), ano: () => loadAno() };
+
+// os separadores ligam-se antes de qualquer pedido: abrem mesmo que a API demore ou falhe
+for (const t of TABS) {
+  $(`#tab-${t}`)?.addEventListener("click", () => {
+    selectTab(t);
+    if (CONFIG) LOADERS[t]().catch(showError);
+  });
+}
+
 async function init() {
   CONFIG = await api("/api/config");
   const opts = [["minhas", "As minhas áreas"], ...Object.entries(CONFIG.areas).map(([k, v]) => [k, `${k} (${v.join(", ")})`]), ["todas", "Todas"]];
   for (const s of document.querySelectorAll(".sel-area")) s.replaceChildren(...opts.map(([v, t]) => el("option", { value: v }, t)));
-  $("#sel-ano").append(...CONFIG.counts.anos_contratos.map((y) => el("option", { value: y }, y)));
+  $("#sel-ano")?.append(...CONFIG.counts.anos_contratos.map((y) => el("option", { value: y }, y)));
+  $("#ano-sel")?.append(...yearsForView().map((y) => el("option", { value: y }, y)));
   const c = CONFIG.counts;
   $("#status").textContent = c.anuncios
     ? `${c.anuncios.toLocaleString("pt-PT")} anúncios · ${c.contratos.toLocaleString("pt-PT")} contratos`
       + (CONFIG.last_import ? ` · importado ${new Date(CONFIG.last_import).toLocaleString("pt-PT", { dateStyle: "short", timeStyle: "short" })}` : "")
     : "A primeira importação ainda está a decorrer (alguns minutos)…";
-  $("#ano-sel").append(...yearsForView().map((y) => el("option", { value: y }, y)));
   const tab = restoreUrl();
   whoChip();
   for (const t of TABS) {
-    const load = { abertos: loadAbertos, contratos: loadContratos, ano: loadAno }[t];
-    $(`#tab-${t}`).addEventListener("click", () => { selectTab(t); load().catch(showError); });
-    $(`#f-${t}`).addEventListener("input", debounce(() => load().catch(showError)));
-    $(`#f-${t}`).addEventListener("submit", (e) => e.preventDefault());
-    $(`#m-${t}`)?.addEventListener("click", () => load(true).catch(showError));
+    $(`#f-${t}`)?.addEventListener("input", debounce(() => LOADERS[t]().catch(showError)));
+    $(`#f-${t}`)?.addEventListener("submit", (e) => e.preventDefault());
+    $(`#m-${t}`)?.addEventListener("click", () => ({ abertos: loadAbertos, contratos: loadContratos }[t])?.(true).catch(showError));
   }
-  await ({ abertos: loadAbertos, contratos: loadContratos, ano: loadAno }[tab])();
+  await LOADERS[tab]();
 }
 
 $("#ent-fechar")?.addEventListener("click", () => {
