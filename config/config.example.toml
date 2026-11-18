@@ -13,7 +13,8 @@ work_dir = "/var/lib/contratos-pt"
 # página); os contratos só os destas áreas, para a base de dados ficar pequena.
 [areas]
 "Informática e software" = ["48", "72", "302"]   # software, serviços TI, equipamento informático
-"Consultoria e serviços" = ["79"]                # gestão, estudos, formação, auditoria, recrutamento
+# 79 inteiro traria também vigilância e segurança (797), impressão (798), call centers (795), eventos (799)
+"Consultoria e serviços" = ["791", "792", "793", "794", "796"]  # jurídico, contabilidade/auditoria, estudos, gestão, recrutamento
 
 [sync]
 notice_years = 2           # anúncios: ano atual + anterior

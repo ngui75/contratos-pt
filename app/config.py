@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 DEFAULT_AREAS = {
     "Informática e software": ["48", "72", "302"],   # software, serviços TI, equipamento informático
-    "Consultoria e serviços": ["79"],                # gestão, estudos, formação, auditoria
+    "Consultoria e serviços": ["791", "792", "793", "794", "796"],  # jurídico, contabilidade/auditoria, estudos, gestão, recrutamento
 }
 
 
