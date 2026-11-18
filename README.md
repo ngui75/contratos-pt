@@ -29,12 +29,25 @@ dias depois de publicado no DR. Os prazos e as peças são os da plataforma elet
 **Alterações:** quando um anúncio tem um "Anúncio de Alteração" posterior, só aparece a versão mais
 recente.
 
+### Todas as áreas (divisões CPV)
+
+O filtro de área tem "As minhas áreas", cada área configurada, as **45 divisões CPV**
+oficiais (`app/cpv.py`, de 03 Agricultura a 98 Outros serviços) e "Todas". Os anúncios são
+sempre todos importados. Os contratos só são todos importados com `all_contracts = true`
+(~210 mil por ano, ~370 MB por ano em disco; com `contract_years = 2`). Quando este âmbito
+muda, o serviço reimporta os contratos sozinho, e os anos que saem da janela são apagados.
+A visão do ano com todos os contratos demora 4–5 s da primeira vez e fica em memória até à
+importação seguinte.
+
 ## Página — `http://<ip>:8082/`
 
 * **Concursos abertos** (com data-limite a partir de hoje): pesquisa sem acentos no objeto, na
   entidade e na descrição dos CPV. Filtros por área ou CPV livre, prazo ("fecha em ≤ 7 dias"),
   preço base e ordenação. Os cartões ficam a laranja a 10 dias do fim e a vermelho a 3 dias. Cada
   um tem links para as peças, para o anúncio no DR e para o histórico de contratos da entidade.
+* **Visão do ano**: contratos celebrados no ano civil, com totais, valor por mês, âmbito do
+  serviço (CPV principal), quem ganha, quem ganha em cada entidade adjudicante (clicar mostra
+  todos os vencedores dela) e procedimentos. Daqui vai-se para a lista dos contratos.
 * **Contratos adjudicados**: pesquisa no objeto, na entidade e no nome da empresa. Filtros por
   procedimento (concorrencial, ajuste direto, acordo-quadro), ano e preço. Os quadros "quem mais
   ganha", "quem mais compra" e "procedimentos" mostram os totais do filtro atual. Clicar numa

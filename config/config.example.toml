@@ -17,7 +17,8 @@ work_dir = "/var/lib/contratos-pt"
 
 [sync]
 notice_years = 2           # anúncios: ano atual + anterior
-contract_years = 3         # contratos: ano atual + 2 anteriores
-all_contracts = false      # true = todos os CPV (~200 mil contratos/ano, ~0,5 GB/ano em disco)
+contract_years = 3         # contratos: ano atual + 2 anteriores (com all_contracts, usar 2)
+all_contracts = false      # true = todos os CPV (~210 mil contratos/ano, ~370 MB/ano em disco);
+                           # o filtro de área passa a servir para as 45 divisões CPV
 check_hours = 6            # de quanto em quanto tempo ver se o IMPIC publicou ficheiros novos
 past_years_days = 30       # anos anteriores: reimportar no máximo uma vez por mês

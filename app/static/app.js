@@ -328,7 +328,11 @@ for (const t of TABS) {
 async function init() {
   CONFIG = await api("/api/config");
   const opts = [["minhas", "As minhas áreas"], ...Object.entries(CONFIG.areas).map(([k, v]) => [k, `${k} (${v.join(", ")})`]), ["todas", "Todas"]];
-  for (const s of document.querySelectorAll(".sel-area")) s.replaceChildren(...opts.map(([v, t]) => el("option", { value: v }, t)));
+  const divs = Object.entries(CONFIG.divisoes || {});
+  for (const s of document.querySelectorAll(".sel-area")) {
+    s.replaceChildren(...opts.map(([v, t]) => el("option", { value: v }, t)),
+      divs.length ? el("optgroup", { label: "Divisões CPV" }, divs.map(([k, n]) => el("option", { value: `cpv:${k}` }, `${k} · ${n}`))) : "");
+  }
   $("#sel-ano")?.append(...CONFIG.counts.anos_contratos.map((y) => el("option", { value: y }, y)));
   $("#ano-sel")?.append(...yearsForView().map((y) => el("option", { value: y }, y)));
   const c = CONFIG.counts;

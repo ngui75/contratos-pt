@@ -238,7 +238,13 @@ class TestYearView(Base):
             self.assertEqual(get(f"/api/ano?ano={y}")["resumo"]["contratos"], 2)
             self.assertEqual(get(f"/api/ano/entidade/500000001?ano={y}")["contratos"], 2)
             self.assertEqual(get(f"/api/contratos?celebrado={y}")["total"], 2)
-            for bad in ("/api/ano?ano=1800", "/api/ano?proc=x", "/api/ano/entidade/123"):
+            c = get("/api/config")
+            self.assertEqual(len(c["divisoes"]), 45)
+            self.assertEqual(c["divisoes"]["45"], "Obras de construção")
+            self.assertEqual(get(f"/api/ano?ano={y}&area=cpv:79")["resumo"]["contratos"], 1)
+            self.assertEqual(get(f"/api/ano?ano={y}&area=cpv:72")["resumo"]["contratos"], 1)
+            self.assertEqual(get("/api/anuncios?area=cpv:45")["total"], 1)
+            for bad in ("/api/ano?ano=1800", "/api/ano?proc=x", "/api/ano/entidade/123", "/api/ano?area=cpv:99"):
                 with self.assertRaises(urllib.error.HTTPError) as cm:
                     urllib.request.urlopen(base + bad)
                 self.assertIn(cm.exception.code, (400, 404))
@@ -298,6 +304,21 @@ class TestSync(Base):
             self.assertEqual(sync.run_isolated(self.cfg, timeout=30), {"imported": [], "pending": 0})
         finally:
             S.impic.discover = orig
+
+    def test_scope_change_reimports_and_old_years_go(self):
+        sync.run(self.cfg, self.db, fetch=self.fake_fetch, download=self.fake_download)
+        self.assertEqual(store.counts(self.db)["contratos"], 2)              # só as áreas
+        self.cfg.all_contracts = True
+        r = sync.run(self.cfg, self.db, fetch=self.fake_fetch, download=self.fake_download)
+        self.assertEqual([(x["kind"], x["year"]) for x in r["imported"]], [("contratos", 2026)])
+        self.assertEqual(store.counts(self.db)["contratos"], 3)              # agora com as refeições (CPV 55)
+        again = sync.run(self.cfg, self.db, fetch=self.fake_fetch, download=self.fake_download)
+        self.assertEqual(again["imported"], [])
+        # um ano fora da janela é apagado
+        self.db.execute("UPDATE contratos SET ano = 2019 WHERE id = 103")
+        self.db.commit()
+        self.assertEqual(sync.purge_old_years(self.cfg, self.db, today=date(2026, 6, 1)), ["contratos 2019"])
+        self.assertEqual(store.counts(self.db)["contratos"], 2)
 
     def test_discovery_error_is_reported(self):
         def boom(url):

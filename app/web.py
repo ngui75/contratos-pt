@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import store
+from .cpv import DIVISIONS
 
 log = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
@@ -30,6 +31,7 @@ class Api:
     def __init__(self, cfg):
         self.cfg = cfg
         self.local = threading.local()
+        self.year_cache: dict = {}
 
     def db(self):
         if getattr(self.local, "db", None) is None:
@@ -49,6 +51,8 @@ class Api:
             return self.cfg.prefixes
         if area == "todas":
             return []
+        if area.startswith("cpv:") and area[4:] in DIVISIONS:      # uma divisão CPV (2 dígitos)
+            return [area[4:]]
         if area not in self.cfg.areas:
             raise BadRequest(f"área desconhecida: {area}")
         return self.cfg.areas[area]
@@ -75,7 +79,7 @@ class Api:
         limit = max(1, min(int(self.num(one, "limit") or 100), 500))
         offset = max(0, int(self.num(one, "offset") or 0))
         if path == "/api/config":
-            return 200, {"areas": self.cfg.areas, "counts": store.counts(db),
+            return 200, {"areas": self.cfg.areas, "divisoes": DIVISIONS, "counts": store.counts(db),
                          "last_check": store.meta_get(db, "last_check"),
                          "last_import": store.meta_get(db, "last_import"),
                          "last_error": store.meta_get(db, "last_error"),
@@ -108,7 +112,13 @@ class Api:
             if proc not in ("", "concorrencial", "direto", "acordo"):
                 raise BadRequest("proc: concorrencial|direto|acordo")
             if path == "/api/ano":
-                return 200, store.year_view(db, ano, self.prefixes(one), proc)
+                # a visão do ano só muda com uma importação: fica em memória até lá
+                key = (ano, tuple(self.prefixes(one)), proc, store.meta_get(db, "last_import"))
+                if key not in self.year_cache:
+                    if len(self.year_cache) > 64:
+                        self.year_cache.clear()
+                    self.year_cache[key] = store.year_view(db, ano, list(key[1]), proc)
+                return 200, self.year_cache[key]
             nif = self.nif(path.rsplit("/", 1)[1])
             if not nif:
                 raise BadRequest("NIF: 9 dígitos")

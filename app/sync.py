@@ -14,6 +14,25 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def scope(cfg) -> str:
+    """O que se importa dos contratos: todos os CPV ou só os das áreas. Se mudar, reimporta-se."""
+    return "todos" if cfg.all_contracts else ",".join(cfg.prefixes)
+
+
+def purge_old_years(cfg, db, today: date | None = None) -> list[str]:
+    """Apaga os anos que saíram da janela (por exemplo, ao passar de 3 para 2 anos de contratos)."""
+    year = (today or date.today()).year
+    gone = []
+    for kind, span in (("anuncios", cfg.notice_years), ("contratos", cfg.contract_years)):
+        for (y,) in db.execute(f"SELECT DISTINCT ano FROM {kind} WHERE ano IS NOT NULL").fetchall():
+            if not (year - span < y <= year):
+                store.delete_year(db, kind, y)
+                db.execute("DELETE FROM meta WHERE k=?", (f"res:{kind}:{y}",))
+                db.commit()
+                gone.append(f"{kind} {y}")
+    return gone
+
+
 def plan(cfg, resources: list[impic.Resource], db, today: date | None = None) -> list[impic.Resource]:
     """Os ficheiros a (re)importar: dentro da janela de anos, que mudaram, e os anos anteriores
     no máximo de `past_years_days` em `past_years_days` dias."""
@@ -24,9 +43,10 @@ def plan(cfg, resources: list[impic.Resource], db, today: date | None = None) ->
         if not (year - span < r.year <= year):
             continue
         seen = store.meta_get(db, f"res:{r.kind}:{r.year}") or {}
-        if seen.get("modified") == r.modified and seen.get("url") == r.url:
+        rescope = r.kind == "contratos" and seen.get("imported") and seen.get("scope") != scope(cfg)
+        if not rescope and seen.get("modified") == r.modified and seen.get("url") == r.url:
             continue
-        if r.year < year and seen.get("imported"):
+        if not rescope and r.year < year and seen.get("imported"):
             last = datetime.fromisoformat(seen["imported"])
             if datetime.now(timezone.utc) - last < timedelta(days=cfg.past_years_days):
                 continue
@@ -46,6 +66,8 @@ def run(cfg, db, fetch=impic._get, download=impic.download, stop=lambda: False) 
         store.meta_set(db, "last_error", f"{_now()} descoberta: {e}")
         db.commit()
         return {"error": str(e)}
+    for g in purge_old_years(cfg, db):
+        log.info("Apagado (fora da janela de anos): %s", g)
     todo = plan(cfg, resources, db)
     done = []
     os.makedirs(cfg.work_dir, exist_ok=True)
@@ -66,7 +88,8 @@ def run(cfg, db, fetch=impic._get, download=impic.download, stop=lambda: False) 
                 db.rollback()
                 break
             store.meta_set(db, f"res:{r.kind}:{r.year}",
-                           {"url": r.url, "modified": r.modified, "imported": _now(), "rows": n})
+                           {"url": r.url, "modified": r.modified, "imported": _now(), "rows": n,
+                            "scope": scope(cfg) if r.kind == "contratos" else "todos"})
             db.commit()
             done.append({"kind": r.kind, "year": r.year, "rows": n})
         except Exception as e:
