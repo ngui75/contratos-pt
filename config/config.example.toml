@@ -1,0 +1,23 @@
+# contratos-pt — concursos e contratos públicos (Portal BASE / IMPIC)
+
+[web]
+host = "0.0.0.0"
+port = 8082
+token = ""                 # se preenchido, a API exige o cabeçalho X-Token (a página pede-o)
+
+[data]
+db_path = "/var/lib/contratos-pt/contratos.db"
+work_dir = "/var/lib/contratos-pt"
+
+# Áreas de interesse = prefixos CPV. Os anúncios são todos importados (pesquisa livre na
+# página); os contratos só os destas áreas, para a base de dados ficar pequena.
+[areas]
+"Informática e software" = ["48", "72", "302"]   # software, serviços TI, equipamento informático
+"Consultoria e serviços" = ["79"]                # gestão, estudos, formação, auditoria, recrutamento
+
+[sync]
+notice_years = 2           # anúncios: ano atual + anterior
+contract_years = 3         # contratos: ano atual + 2 anteriores
+all_contracts = false      # true = todos os CPV (~200 mil contratos/ano, ~0,5 GB/ano em disco)
+check_hours = 6            # de quanto em quanto tempo ver se o IMPIC publicou ficheiros novos
+past_years_days = 30       # anos anteriores: reimportar no máximo uma vez por mês

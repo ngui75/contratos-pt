@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Põe em produção o código de /home/dev/contratos-pt. Instalado em /usr/local/sbin (root:root 0755)
+# e autorizado no sudoers para o utilizador dev. Os testes correm como dev (nunca como root).
+#   sudo contratos-deploy            → testes + cópia + reinício (rollback automático)
+#   sudo contratos-deploy rollback   → volta à versão anterior
+set -euo pipefail
+DEV_USER=dev
+SRC=/home/$DEV_USER/contratos-pt
+APP=/opt/contratos-pt
+SVC=contratos-pt
+
+restart_or_rollback() {
+  systemctl restart "$SVC"; sleep 2
+  if systemctl is-active --quiet "$SVC"; then
+    echo "OK — $SVC a correr."
+  else
+    echo "O serviço não arrancou — a repor a versão anterior."
+    rm -rf "$APP/app" && mv "$APP/app.old" "$APP/app" && systemctl restart "$SVC"
+    journalctl -u "$SVC" -n 30 --no-pager; exit 1
+  fi
+}
+
+if [ "${1:-}" = rollback ]; then
+  [ -d "$APP/app.old" ] || { echo "Não há versão anterior (app.old)."; exit 1; }
+  rm -rf "$APP/app.rb" && mv "$APP/app" "$APP/app.rb" && mv "$APP/app.old" "$APP/app" && mv "$APP/app.rb" "$APP/app.old"
+  restart_or_rollback; exit 0
+fi
+[ $# -eq 0 ] || { echo "uso: contratos-deploy [rollback]"; exit 2; }
+
+echo "==> Testes (como $DEV_USER)"
+runuser -u "$DEV_USER" -- bash -c "cd '$SRC' && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -q" \
+  || { echo "Testes falharam — nada foi alterado."; exit 1; }
+
+echo "==> Código"
+rm -rf "$APP/app.new"
+cp -R -P "$SRC/app" "$APP/app.new"            # -P: links simbólicos não são seguidos
+find "$APP/app.new" -name __pycache__ -prune -exec rm -rf {} +
+chown -R root:root "$APP/app.new"; chmod -R go-w,a+rX "$APP/app.new"
+rm -rf "$APP/app.old"
+[ -d "$APP/app" ] && mv "$APP/app" "$APP/app.old"
+mv "$APP/app.new" "$APP/app"
+echo "==> Reiniciar"
+restart_or_rollback
+echo "(rollback: sudo contratos-deploy rollback)"

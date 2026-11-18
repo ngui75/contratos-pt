@@ -1,0 +1,30 @@
+[Unit]
+Description=Concursos e contratos publicos (Portal BASE / IMPIC) - contratos-pt
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=contratos
+Group=contratos
+WorkingDirectory=/opt/contratos-pt
+ExecStart=/usr/bin/python3 -m app.main -c /etc/contratos-pt/config.toml
+Restart=on-failure
+RestartSec=60
+# a importação de um ano de contratos usa ~250 MB; o limite protege o resto do LXC (voos-opo)
+MemoryMax=900M
+Nice=5
+
+# endurecimento
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/contratos-pt
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

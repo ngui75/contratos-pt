@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Concursos públicos</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zm-1 7V3.5L18.5 9zM8 13h8v2H8zm0 4h8v2H8zm0-8h3v2H8z"/></svg>
+    <h1>Concursos públicos</h1>
+  </div>
+  <p class="status" id="status">A carregar…</p>
+</header>
+
+<nav class="tabs" role="tablist" aria-label="Secções">
+  <button type="button" role="tab" id="tab-abertos" aria-selected="true" aria-controls="p-abertos">Concursos abertos</button>
+  <button type="button" role="tab" id="tab-contratos" aria-selected="false" aria-controls="p-contratos">Contratos adjudicados</button>
+</nav>
+
+<main>
+  <section role="tabpanel" id="p-abertos" aria-labelledby="tab-abertos">
+    <form class="filters" id="f-abertos" autocomplete="off">
+      <label class="grow">Pesquisa <input type="search" name="q" placeholder="ex. software, cloud, formação, auditoria"></label>
+      <label>Área <select name="area" class="sel-area"></select></label>
+      <label>CPV <input name="cpv" placeholder="ex. 72, 48" inputmode="numeric" class="narrow" title="Prefixos CPV separados por vírgulas — substituem a área"></label>
+      <label>Estado
+        <select name="estado"><option value="abertos">Abertos</option><option value="todos">Todos</option><option value="fechados">Fechados</option></select>
+      </label>
+      <label>Fecha em
+        <select name="fecha"><option value="">qualquer</option><option value="7">≤ 7 dias</option><option value="15">≤ 15 dias</option><option value="30">≤ 30 dias</option></select>
+      </label>
+      <label>Preço base mín. <input type="number" name="min" min="0" step="5000" class="narrow" placeholder="€"></label>
+      <label>máx. <input type="number" name="max" min="0" step="5000" class="narrow" placeholder="€"></label>
+      <label>Ordenar
+        <select name="sort"><option value="prazo">prazo mais curto</option><option value="preco">maior preço base</option><option value="recentes">publicados há menos tempo</option></select>
+      </label>
+    </form>
+    <p class="hint" id="n-abertos" aria-live="polite"></p>
+    <ol class="cards" id="l-abertos"></ol>
+    <button type="button" class="more" id="m-abertos" hidden>Mostrar mais</button>
+  </section>
+
+  <section role="tabpanel" id="p-contratos" aria-labelledby="tab-contratos" hidden>
+    <form class="filters" id="f-contratos" autocomplete="off">
+      <label class="grow">Pesquisa <input type="search" name="q" placeholder="objeto, entidade ou empresa"></label>
+      <label>Área <select name="area" class="sel-area"></select></label>
+      <label>CPV <input name="cpv" placeholder="ex. 72" inputmode="numeric" class="narrow"></label>
+      <label>Procedimento
+        <select name="proc"><option value="">todos</option><option value="concorrencial">concorrencial</option><option value="direto">ajuste direto</option><option value="acordo">acordo-quadro</option></select>
+      </label>
+      <label>Ano <select name="ano" id="sel-ano"><option value="">todos</option></select></label>
+      <label>Preço mín. <input type="number" name="min" min="0" step="5000" class="narrow" placeholder="€"></label>
+      <label>Ordenar <select name="sort"><option value="recentes">mais recentes</option><option value="preco">maior preço</option></select></label>
+      <input type="hidden" name="adj"><input type="hidden" name="win">
+    </form>
+    <p class="chip-row" id="who" hidden></p>
+    <p class="hint" id="n-contratos" aria-live="polite"></p>
+    <div class="summary" id="sum"></div>
+    <ol class="cards" id="l-contratos"></ol>
+    <button type="button" class="more" id="m-contratos" hidden>Mostrar mais</button>
+  </section>
+</main>
+
+<footer class="foot">
+  Dados abertos do Portal BASE (IMPIC) em dados.gov.pt, atualizados pelo IMPIC uma vez por semana.
+  Os prazos e as peças valem o que está na plataforma eletrónica do procedimento — confirma sempre lá.
+</footer>
+
+<dialog id="token-dialog" aria-labelledby="token-title">
+  <form method="dialog" id="token-form">
+    <h2 id="token-title">Token de acesso</h2>
+    <label>Token <input type="password" name="token" required autocomplete="current-password"></label>
+    <div class="actions"><button type="submit">Entrar</button></div>
+  </form>
+</dialog>
+</body>
+</html>
