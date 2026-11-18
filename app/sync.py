@@ -57,16 +57,20 @@ def run(cfg, db, fetch=impic._get, download=impic.download, stop=lambda: False) 
         try:
             path = download(r.url, cfg.work_dir)
             prefixes = [] if (r.kind == "anuncios" or cfg.all_contracts) else cfg.prefixes
-            items = list(impic.read(path, r.kind, prefixes, stop=stop))
+            # numa só transação: apaga o ano e insere à medida que lê (sem guardar tudo em
+            # memória); se algo falhar ou parar a meio, fica o que estava
+            store.delete_year(db, r.kind, r.year, commit=False)
+            upsert = store.upsert_notices if r.kind == "anuncios" else store.upsert_contracts
+            n = upsert(db, impic.read(path, r.kind, prefixes, stop=stop), commit=False)
             if stop():
+                db.rollback()
                 break
-            store.delete_year(db, r.kind, r.year)
-            n = (store.upsert_notices if r.kind == "anuncios" else store.upsert_contracts)(db, items)
             store.meta_set(db, f"res:{r.kind}:{r.year}",
                            {"url": r.url, "modified": r.modified, "imported": _now(), "rows": n})
             db.commit()
             done.append({"kind": r.kind, "year": r.year, "rows": n})
         except Exception as e:
+            db.rollback()
             log.exception("Falhou %s %d", r.kind, r.year)
             store.meta_set(db, "last_error", f"{_now()} {r.kind} {r.year}: {e}")
             db.commit()
@@ -77,3 +81,33 @@ def run(cfg, db, fetch=impic._get, download=impic.download, stop=lambda: False) 
         store.meta_set(db, "last_import", _now())
         db.commit()
     return {"imported": done, "pending": len(todo) - len(done)}
+
+
+def _child(cfg, q) -> None:
+    import signal
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)   # parar o serviço mata a importação (rollback)
+    db = store.connect(cfg.db_path)
+    try:
+        q.put(run(cfg, db))
+    except Exception as e:                      # o resumo volta sempre ao pai
+        q.put({"error": str(e)})
+    finally:
+        db.close()
+
+
+def run_isolated(cfg, timeout: float = 3600) -> dict:
+    """`run` num processo à parte: a memória da importação (~250–700 MB) volta ao sistema
+    quando o processo acaba, e o servidor web fica leve."""
+    import multiprocessing as mp
+    ctx = mp.get_context("fork")
+    q = ctx.Queue()
+    p = ctx.Process(target=_child, args=(cfg, q), name="contratos-sync", daemon=True)
+    p.start()
+    try:
+        res = q.get(timeout=timeout)
+    except Exception:
+        res = {"error": "importação sem resposta (tempo esgotado)"}
+    p.join(30)
+    if p.is_alive():
+        p.terminate()
+    return res

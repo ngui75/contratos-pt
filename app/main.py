@@ -38,7 +38,7 @@ def main(argv=None) -> int:
     while not stop.is_set():
         if not a.no_sync:
             try:
-                log.info("Verificação: %s", sync.run(cfg, db, stop=stop.is_set))
+                log.info("Verificação: %s", sync.run_isolated(cfg))
             except Exception:
                 log.exception("Importação falhou")
         stop.wait(cfg.check_hours * 3600)

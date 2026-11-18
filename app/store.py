@@ -67,7 +67,7 @@ def _cpv_all(cpvs: list[dict]) -> str:
 
 
 # ------------------------------------------------------------------ escrita
-def upsert_notices(db, items) -> int:
+def upsert_notices(db, items, commit: bool = True) -> int:
     n = 0
     for a in items:
         db.execute("DELETE FROM anuncios_fts WHERE rowid=?", (a["id"],))
@@ -79,13 +79,14 @@ def upsert_notices(db, items) -> int:
         db.execute("INSERT INTO anuncios_fts (rowid, descricao, entidade, cpv_desc) VALUES (?,?,?,?)",
                    (a["id"], a["descricao"], a["entidade"], " ".join(c["desc"] for c in a["cpvs"])))
         n += 1
-        if n % 5000 == 0:
+        if commit and n % 5000 == 0:
             db.commit()
-    db.commit()
+    if commit:
+        db.commit()
     return n
 
 
-def upsert_contracts(db, items) -> int:
+def upsert_contracts(db, items, commit: bool = True) -> int:
     n = 0
     for c in items:
         db.execute("DELETE FROM contratos_fts WHERE rowid=?", (c["id"],))
@@ -104,13 +105,14 @@ def upsert_contracts(db, items) -> int:
                    (c["id"], texto + " " + " ".join(x["desc"] for x in c["cpvs"]), c["adjudicante"],
                     " ".join(w["nome"] for w in c["adjudicatarios"])))
         n += 1
-        if n % 5000 == 0:
+        if commit and n % 5000 == 0:
             db.commit()
-    db.commit()
+    if commit:
+        db.commit()
     return n
 
 
-def delete_year(db, table: str, year: int) -> None:
+def delete_year(db, table: str, year: int, commit: bool = True) -> None:
     """Antes de reimportar um ano: some o que o IMPIC tirou (contratos anulados, etc.)."""
     assert table in ("anuncios", "contratos")
     ids = [r[0] for r in db.execute(f"SELECT id FROM {table} WHERE ano=?", (year,))]
@@ -121,7 +123,8 @@ def delete_year(db, table: str, year: int) -> None:
         if table == "contratos":
             db.execute(f"DELETE FROM contrato_win WHERE contrato_id IN ({q})", chunk)
     db.execute(f"DELETE FROM {table} WHERE ano=?", (year,))
-    db.commit()
+    if commit:
+        db.commit()
 
 
 # ------------------------------------------------------------------ leitura

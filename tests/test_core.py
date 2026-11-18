@@ -214,6 +214,29 @@ class TestSync(Base):
         again = sync.run(self.cfg, self.db, fetch=self.fake_fetch, download=self.fake_download)
         self.assertEqual(again["imported"], [])                                  # nada mudou
 
+    def test_failed_import_keeps_previous_data(self):
+        sync.run(self.cfg, self.db, fetch=self.fake_fetch, download=self.fake_download)
+        def bad_download(url, dest):
+            out = os.path.join(dest, "dl.xlsx")
+            with open(out, "wb") as f:
+                f.write(b"isto nao e um xlsx")
+            return out
+        changed = lambda url: self.fake_fetch(url).replace(b"2026-11-15T10:00:00", b"2026-11-22T10:00:00")
+        r = sync.run(self.cfg, self.db, fetch=changed, download=bad_download)
+        self.assertEqual(r["imported"], [])
+        self.assertEqual(store.counts(self.db)["contratos"], 2)              # o ano anterior ficou
+        self.assertEqual(store.counts(self.db)["anuncios"], 5)
+        self.assertTrue(store.meta_get(self.db, "last_error"))
+
+    def test_run_isolated(self):
+        import app.sync as S
+        orig = S.impic.discover
+        S.impic.discover = lambda fetch=None: []
+        try:
+            self.assertEqual(sync.run_isolated(self.cfg, timeout=30), {"imported": [], "pending": 0})
+        finally:
+            S.impic.discover = orig
+
     def test_discovery_error_is_reported(self):
         def boom(url):
             raise urllib.error.URLError("sem rede")
