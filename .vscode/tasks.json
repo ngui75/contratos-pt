@@ -1,0 +1,58 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Testes",
+      "type": "shell",
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "command": "python3 -m unittest discover -s tests",
+      "problemMatcher": []
+    },
+    {
+      "label": "Deploy (commit → testes → produção, com rollback)",
+      "type": "shell",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "command": "git add -A && (git diff --cached --quiet || git commit -qm \"${input:msg}\") && sudo /usr/local/sbin/contratos-deploy",
+      "problemMatcher": []
+    },
+    {
+      "label": "Rollback para a versão anterior",
+      "type": "shell",
+      "command": "sudo /usr/local/sbin/contratos-deploy rollback",
+      "problemMatcher": []
+    },
+    {
+      "label": "Reiniciar serviço",
+      "type": "shell",
+      "command": "sudo /usr/bin/systemctl restart contratos-pt && systemctl status contratos-pt --no-pager | head -8",
+      "problemMatcher": []
+    },
+    {
+      "label": "Logs do serviço (ao vivo)",
+      "type": "shell",
+      "command": "journalctl -u contratos-pt -f -n 100",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "Estado do serviço",
+      "type": "shell",
+      "command": "systemctl status contratos-pt --no-pager | head -15; python3 -c \"import urllib.request,json;d=json.load(urllib.request.urlopen('http://localhost:8082/api/config',timeout=30));print({k:d[k] for k in d if k in ('counts','last_import','last_error','total','updated')})\"",
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "msg",
+      "type": "promptString",
+      "description": "Mensagem do commit",
+      "default": "alterações"
+    }
+  ]
+}

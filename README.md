@@ -4,7 +4,7 @@ Página para pesquisar **concursos abertos** (anúncios de procedimento) e **con
 em Portugal, com filtros por área (prefixos CPV), preço, prazo e procedimento. Mostra também quem
 ganha e quem compra em cada área.
 
-Corre no mesmo LXC do `voos-opo`, como um serviço à parte (`contratos-pt`, porta **8082**). Só usa a
+Corre no LXC partilhado com outros projetos, como um serviço próprio (`contratos-pt`, porta **8082**). Só usa a
 biblioteca padrão do Python: não há venv nem dependências.
 
 ## Dados

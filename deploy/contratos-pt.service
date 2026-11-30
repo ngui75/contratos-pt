@@ -11,7 +11,7 @@ WorkingDirectory=/opt/contratos-pt
 ExecStart=/usr/bin/python3 -m app.main -c /etc/contratos-pt/config.toml
 Restart=on-failure
 RestartSec=60
-# a importação de um ano de contratos usa ~250 MB; o limite protege o resto do LXC (voos-opo)
+# a importação de um ano de contratos usa ~250 MB; o limite protege os outros serviços do LXC
 MemoryMax=900M
 Nice=5
 
